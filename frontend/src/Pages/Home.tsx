@@ -8,10 +8,7 @@ interface HomeProps {
 }
 
 export default function Home({ onAddToCart }: HomeProps) {
-  const { data: products, isLoading } = useProducts();
-  const featuredProducts = (products ?? []).filter(
-    (product) => product.featured
-  );
+  const { data: products = [], isLoading, isError } = useProducts();
 
   return (
     <main>
@@ -38,17 +35,18 @@ export default function Home({ onAddToCart }: HomeProps) {
 
       <section id="productos" className="products-section">
         <div className="section-heading">
-          <h2>Productos destacados</h2>
+          <h2>Nuestros productos</h2>
           <p>
-            Conoce algunas de las opciones que tenemos
-            para ti.
+            Explora todos nuestros productos y encuentra tu favorito.
           </p>
         </div>
 
         <div className="products-grid">
-          {isLoading
-            ? [1, 2, 3].map((item) => <ProductSkeleton key={item} />)
-            : featuredProducts.map((product) => (
+          {isError ? (
+            <p role="alert">No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.</p>
+          ) : isLoading
+            ? Array.from({ length: 8 }, (_, item) => <ProductSkeleton key={item} />)
+            : products.map((product) => (
                 <ProductCard key={product.id} product={product} onAddToCart={onAddToCart} />
               ))}
         </div>

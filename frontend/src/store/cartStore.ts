@@ -22,6 +22,7 @@ export const useCartStore = create<CartStore>()(
       items: [],
       addItem: (product, quantity = 1) =>
         set((state) => {
+          if (!product.available || quantity <= 0) return state;
           const existing = state.items.find((item) => item.id === product.id);
           if (existing) {
             return {
@@ -41,10 +42,12 @@ export const useCartStore = create<CartStore>()(
       setQuantity: (productId, quantity) =>
         set((state) => ({
           items:
-            quantity > 0
-              ? state.items.map((item) =>
-                  item.id === productId ? { ...item, quantity } : item,
-                )
+            Number.isInteger(quantity) && quantity > 0
+              ? state.items
+                  .filter((item) => item.available)
+                  .map((item) =>
+                    item.id === productId ? { ...item, quantity } : item,
+                  )
               : state.items.filter((item) => item.id !== productId),
         })),
       clear: () => set({ items: [] }),

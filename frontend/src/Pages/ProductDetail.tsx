@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { products } from "../Data/products";
 import type { Product } from "../types/product";
 import { useProducts } from "../hooks/useProducts";
 
@@ -12,16 +11,20 @@ export default function ProductDetail({
   onAddToCart,
 }: ProductDetailProps) {
   const { id } = useParams();
-  const { data: catalog, isLoading } = useProducts();
+  const { data: catalog = [], isLoading, isError } = useProducts();
   const [quantity, setQuantity] = useState(1);
   const [selectedImage, setSelectedImage] = useState(0);
 
-  const product = (catalog ?? products).find(
+  const product = catalog.find(
     (item) => item.id === Number(id)
   );
 
   if (isLoading) {
     return <main className="product-detail-loading">Cargando producto...</main>;
+  }
+
+  if (isError) {
+    return <main className="not-found"><p role="alert">No se pudo cargar el producto. Inténtalo de nuevo más tarde.</p></main>;
   }
 
   if (!product) {
@@ -81,8 +84,9 @@ export default function ProductDetail({
         <button
           type="button"
           onClick={() => onAddToCart(product, quantity)}
+          disabled={!product.available}
         >
-          Agregar al carrito
+          {product.available ? "Agregar al carrito" : "Agotado"}
         </button>
 
         <Link to="/catalogo">
