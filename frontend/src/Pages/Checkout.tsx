@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -28,6 +28,9 @@ export default function Checkout({
 }: CheckoutProps) {
   const clearCart = useCartStore((state) => state.clear);
   const [order, setOrder] = useState<Order | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const submissionInProgress = useRef(false);
   const { register, handleSubmit, watch, formState: { errors } } = useForm<CheckoutValues>({
     resolver: zodResolver(checkoutSchema),
     defaultValues: { deliveryMethod: "delivery" },
@@ -43,7 +46,8 @@ export default function Checkout({
         <span className="confirmation-mark" aria-hidden="true">✓</span>
         <h1>Pedido confirmado</h1>
         <p>Gracias, {order.customerName}. Recibimos tu pedido y pronto nos pondremos en contacto contigo.</p>
-        <strong className="order-number">Pedido #{order.id}</strong>
+        <strong className="order-number">Boleta {order.id} · pendiente de pago, vence hoy</strong>
+        <p>Total: S/ {order.total.toFixed(2)}</p>
       </main>
     );
   }
@@ -58,19 +62,63 @@ export default function Checkout({
   }
 
   const deliveryMethod = watch("deliveryMethod");
-  const onSubmit = (values: CheckoutValues) => {
-    const nextOrder: Order = {
-      id: `MIZ-${Date.now().toString().slice(-6)}`,
-      customerName: values.name,
-      phone: values.phone,
-      address: values.address,
-      deliveryMethod: values.deliveryMethod,
-      items,
-      total,
-      createdAt: new Date().toISOString(),
-    };
-    setOrder(nextOrder);
-    clearCart();
+  const onSubmit = async (values: CheckoutValues) => {
+    if (submissionInProgress.current) return;
+    submissionInProgress.current = true;
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const apiUrl = (import.meta.env.VITE_API_URL ?? "http://localhost:3000").replace(/\/+$/, "");
+      const response = await fetch(`${apiUrl}/api/storefront/orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: values.name,
+          phone: values.phone,
+          deliveryMethod: values.deliveryMethod,
+          address: values.address,
+          expectedTotal: total,
+          items: items.map((item) => ({ productId: item.id, quantity: item.quantity })),
+        }),
+      });
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        throw new Error("El servidor devolvió una respuesta inválida.");
+      }
+
+      if (!response.ok) {
+        const errorPayload = z.object({ error: z.string().optional() }).safeParse(payload);
+        throw new Error(errorPayload.success && errorPayload.data.error
+          ? errorPayload.data.error
+          : "No se pudo registrar el pedido.");
+      }
+
+      const result = z.object({
+        ok: z.literal(true),
+        numero: z.string(),
+        total: z.number().nonnegative(),
+      }).safeParse(payload);
+      if (!result.success) throw new Error("El servidor devolvió datos de pedido inválidos.");
+
+      setOrder({
+        id: result.data.numero,
+        customerName: values.name,
+        phone: values.phone,
+        address: values.address,
+        deliveryMethod: values.deliveryMethod,
+        items,
+        total: result.data.total,
+        createdAt: new Date().toISOString(),
+      });
+      clearCart();
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : "No se pudo registrar el pedido.");
+    } finally {
+      submissionInProgress.current = false;
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -82,6 +130,7 @@ export default function Checkout({
           <h1>Realizar pedido</h1>
 
           <form className="checkout-form" onSubmit={handleSubmit(onSubmit)}>
+            {submitError && <p className="form-error" role="alert">{submitError}</p>}
             <label>
               Nombre completo
               <input
@@ -118,8 +167,9 @@ export default function Checkout({
               </label>
             )}
 
-            <button type="submit">
-              Confirmar pedido
+            <p role="note">Al confirmar, se emitirá una boleta pendiente de pago con vencimiento hoy y se descontará el inventario.</p>
+            <button type="submit" disabled={submitting}>
+              {submitting ? "Registrando pedido..." : "Confirmar pedido"}
             </button>
           </form>
         </section>

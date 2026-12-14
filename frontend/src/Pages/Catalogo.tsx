@@ -12,7 +12,7 @@ export default function Catalog({ onAddToCart }: CatalogProps) {
   const [category, setCategory] = useState("Todos");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const { data: products = [], isLoading } = useProducts();
+  const { data: products = [], isLoading, isError } = useProducts();
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim().toLowerCase()), 300);
@@ -74,11 +74,13 @@ export default function Catalog({ onAddToCart }: CatalogProps) {
         </div>
 
         <div className="products-grid">
-          {isLoading ? [1, 2, 3, 4].map((item) => <ProductSkeleton key={item} />) : visibleProducts.map((product) => (
+          {isError ? (
+            <p role="alert">No se pudo cargar el catálogo. Inténtalo de nuevo más tarde.</p>
+          ) : isLoading ? [1, 2, 3, 4].map((item) => <ProductSkeleton key={item} />) : visibleProducts.map((product) => (
             <ProductCard key={product.id} product={product} onAddToCart={onAddToCart} />
           ))}
         </div>
-        {!isLoading && visibleProducts.length === 0 && (
+        {!isError && !isLoading && visibleProducts.length === 0 && (
           <div className="empty-results">
             <span aria-hidden="true">⌕</span>
             <h2>No encontramos productos</h2>
