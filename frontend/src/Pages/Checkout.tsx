@@ -19,6 +19,8 @@ const checkoutSchema = z.object({
 
 type CheckoutValues = z.infer<typeof checkoutSchema>;
 
+const WHATSAPP_PHONE = "51923156940";
+
 interface CheckoutProps {
   items: CartItem[];
 }
@@ -28,6 +30,7 @@ export default function Checkout({
 }: CheckoutProps) {
   const clearCart = useCartStore((state) => state.clear);
   const [order, setOrder] = useState<Order | null>(null);
+  const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const submissionInProgress = useRef(false);
@@ -44,10 +47,18 @@ export default function Checkout({
     return (
       <main className="checkout-page confirmation-page">
         <span className="confirmation-mark" aria-hidden="true">✓</span>
-        <h1>Pedido confirmado</h1>
-        <p>Gracias, {order.customerName}. Recibimos tu pedido y pronto nos pondremos en contacto contigo.</p>
-        <strong className="order-number">Boleta {order.id} · pendiente de pago, vence hoy</strong>
+        <h1>Pedido registrado</h1>
+        <p>
+          Gracias, {order.customerName}. Te llevamos a WhatsApp con el resumen
+          para que puedas enviarlo y coordinar la entrega y el pago.
+        </p>
+        <strong className="order-number">Número de pedido: {order.id}</strong>
         <p>Total: S/ {order.total.toFixed(2)}</p>
+        {whatsappUrl && (
+          <a className="whatsapp-order-link" href={whatsappUrl}>
+            Abrir WhatsApp
+          </a>
+        )}
       </main>
     );
   }
@@ -102,6 +113,28 @@ export default function Checkout({
       }).safeParse(payload);
       if (!result.success) throw new Error("El servidor devolvió datos de pedido inválidos.");
 
+      const message = [
+        "Hola, MIZ Pastelitos. Quiero confirmar este pedido:",
+        `Número de pedido: ${result.data.numero}`,
+        "",
+        ...items.map(
+          (item) =>
+            `- ${item.name} x ${item.quantity} — S/ ${(item.price * item.quantity).toFixed(2)}`,
+        ),
+        "",
+        `Total: S/ ${result.data.total.toFixed(2)}`,
+        "",
+        `Nombre: ${values.name.trim()}`,
+        `Teléfono: ${values.phone.trim()}`,
+        `Entrega: ${values.deliveryMethod === "delivery" ? "Delivery" : "Recojo en tienda"}`,
+        ...(values.deliveryMethod === "delivery"
+          ? [`Dirección: ${values.address?.trim()}`]
+          : []),
+        "",
+        "Por favor, confirmen la disponibilidad y el medio de pago. Gracias.",
+      ].join("\n");
+      const nextWhatsappUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodeURIComponent(message)}`;
+      setWhatsappUrl(nextWhatsappUrl);
       setOrder({
         id: result.data.numero,
         customerName: values.name,
@@ -113,6 +146,7 @@ export default function Checkout({
         createdAt: new Date().toISOString(),
       });
       clearCart();
+      window.location.assign(nextWhatsappUrl);
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : "No se pudo registrar el pedido.");
     } finally {
@@ -167,7 +201,7 @@ export default function Checkout({
               </label>
             )}
 
-            <p role="note">Al confirmar, se emitirá una boleta pendiente de pago con vencimiento hoy y se descontará el inventario.</p>
+            <p role="note">Al confirmar, registraremos el pedido y descontaremos el inventario. Luego te llevaremos a WhatsApp con el resumen para coordinar el pago y la entrega.</p>
             <button type="submit" disabled={submitting}>
               {submitting ? "Registrando pedido..." : "Confirmar pedido"}
             </button>

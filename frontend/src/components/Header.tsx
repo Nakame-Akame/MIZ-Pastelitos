@@ -14,7 +14,14 @@ export default function Header({ cartCount, onCartClick }: HeaderProps) {
     <header className="header">
       <div className="header-container">
         <Link to="/" className="logo">
-          MIZ <span>Pastelitos</span>
+          <img
+            className="logo-image"
+            src="/images/miz-pastelitos-logo.jpeg"
+            alt=""
+            width="52"
+            height="52"
+          />
+          <span>MIZ Pastelitos</span>
         </Link>
 
         <button
